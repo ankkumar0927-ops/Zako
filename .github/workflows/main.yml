@@ -1,0 +1,98 @@
+const TelegramBot = require("node-telegram-bot-api");
+
+// ✅ OWNER IDs (Tum + Friend)
+const OWNERS = [
+  6286070966,   // old owner
+  7095140085    // new owner (friend)
+];
+
+// ✅ NEW BOT TOKENS (old removed)
+const botTokens = [
+  "8786979234:AAEwKSTqZuGQZNJDD6I-IcmYB_Yc0mOIE2U",
+  "8517342368:AAH8wu7GX-pIoKwK_F0yvl-SnZWhiyWmMMA",
+  "8692532219:AAHuqoYt20WLxOwky1XpOpQzE580xv1HrNM",
+  "8591040435:AAGijDEm2dXJffdgSu9nFUGNx7agPaELmn4"
+];
+
+const bots = [];
+const runningChats = new Map();
+
+const RENAME_DELAY = 300;
+
+const emojis = ["😂","🔥","😎","⚡","👑","💎","💥","🌟","🎯","🐉","🤙","😋"];
+
+function isOwner(userId){
+  return OWNERS.includes(userId);
+}
+
+async function renameLoop(botInstance, chatId, baseName){
+  if(!runningChats.has(chatId)) return;
+
+  try{
+    const emoji = emojis[Math.floor(Math.random()*emojis.length)];
+    const newChatTitle = `${baseName} rnd ${emoji}`;
+    await botInstance.setChatTitle(chatId, newChatTitle);
+  } catch(e) {
+    console.error(`Error renaming chat ${chatId}: ${e.message}`);
+  }
+
+  setTimeout(() => renameLoop(botInstance, chatId, baseName), RENAME_DELAY);
+}
+
+function createBot(token){
+  const bot = new TelegramBot(token, { polling: true });
+
+  console.log(`✅ Bot ${token.substring(0,5)}... started`);
+
+  bot.onText(/\/start$/, msg => {
+    bot.sendMessage(msg.chat.id, "Bot is running!");
+  });
+
+  bot.onText(/\/startspam (.+)/, async msg => {
+    const chatId = msg.chat.id;
+    const userId = msg.from.id;
+
+    if(!isOwner(userId)) {
+      return bot.sendMessage(chatId, "❌ Only owners can start spam.");
+    }
+
+    if(runningChats.has(chatId)) {
+      return bot.sendMessage(chatId, "Already renaming this chat!");
+    }
+
+    const baseName = msg.text.split(" ").slice(1).join(" ");
+    if (!baseName) {
+      return bot.sendMessage(chatId, "Usage: /startspam Name");
+    }
+
+    runningChats.set(chatId, baseName);
+    bot.sendMessage(chatId, `⚡ Renaming started with base name "${baseName}"`);
+
+    bots.forEach(b => renameLoop(b, chatId, baseName));
+  });
+
+  bot.onText(/\/stopspam/, msg => {
+    const chatId = msg.chat.id;
+    const userId = msg.from.id;
+
+    if(!isOwner(userId)) {
+      return bot.sendMessage(chatId, "❌ Only owners can stop spam.");
+    }
+
+    if (runningChats.delete(chatId)) {
+      bot.sendMessage(chatId, "🛑 Renaming stopped.");
+    } else {
+      bot.sendMessage(chatId, "Renaming not active.");
+    }
+  });
+
+  bot.on("polling_error", err => {
+    console.error(`Polling error: ${err.message}`);
+  });
+
+  bots.push(bot);
+}
+
+botTokens.forEach(createBot);
+
+console.log("🚀 All bots running...");
